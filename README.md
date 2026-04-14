@@ -184,46 +184,45 @@ Time: ~3 seconds
 
 ```
 honey-scan/
-│
-├── template.yaml                      # AWS SAM IaC — entire infrastructure
-├── samconfig.toml                     # SAM deploy configuration
-├── README.md
-├── LICENSE
-│
-├── lambdas/
-│   ├── hash_scan/
-│   │   ├── handler.py                 # SHA-256 + VirusTotal + Step Functions trigger
-│   │   └── requirements.txt
-│   ├── quarantine/
-│   │   ├── handler.py                 # S3 copy to quarantine + delete from dropzone
-│   │   └── requirements.txt
-│   └── api/
-│       ├── handler.py                 # REST API — /stats /logs /buckets /upload /status
-│       └── requirements.txt
-│
-├── step_functions/
-│   └── state_machine.asl.json         # Step Functions state machine definition
-│
-├── frontend/
-│   └── index.html                     # Live dashboard — drag-drop upload + forensic log
-│
-├── iam/
-│   ├── api_lambda_policy.json
-│   ├── quarantine_bucket_policy.json
-│   ├── dropzone_cors.json
-│   └── ui_bucket_policy.json
-│
-├── scripts/
-│   └── setup_api_gateway.py           # API Gateway setup automation
-│
-├── tests/
-│   ├── clean_test.txt
-│   ├── eicar_test.txt                 # EICAR standard antivirus test file (harmless)
-│   ├── mock_s3_event.json
-│   └── generate_test_file.py
-│
-└── docs/
-    └── architecture.md
+├── frontend/                       # Web interface files
+│   └── index.html                  # Main UI for the scanning dashboard
+├── iam/                            # AWS IAM Policy and Trust documents (JSON)
+│   ├── api_lambda_policy.json      # Permissions for the API Lambda
+│   ├── api_role_policy.json        # IAM Role definition for the API
+│   ├── dropzone_cors.json          # S3 CORS configuration for file uploads
+│   ├── hashscan_role_policy.json   # Permissions for the scanning engine
+│   ├── lambda_trust_policy.json    # Trust relationship for Lambda execution
+│   ├── quarantine_bucket_policy.json # Access control for the quarantine S3 bucket
+│   ├── quarantine_role_policy.json # Permissions for the quarantine logic
+│   ├── quarantine_trust_policy.json # Trust relationship for quarantine Role
+│   ├── s3_notification.json        # S3 event notification configuration
+│   ├── stepfunctions_role_policy.json # Permissions for Step Functions execution
+│   ├── stepfunctions_trust_policy.json # Trust relationship for Step Functions
+│   ├── ui_bucket_policy.json       # Permissions for the static website bucket
+│   ├── ui_public_access.json       # Public access block settings for the UI
+│   └── ui_website_config.json      # S3 Website hosting configuration
+├── lambdas/                        # AWS Lambda function source code
+│   ├── api/                        # Lambda for handling API requests
+│   ├── hash_scan/                  # Lambda for malware/hash-based scanning
+│   └── quarantine/                 # Lambda for moving flagged files
+├── scripts/                        # Automation and setup utilities
+│   └── setup_api_gateway.py        # Python script to automate API Gateway creation
+├── step_functions/                 # Orchestration definitions
+│   └── state_machine.asl.json      # Amazon States Language definition for the scan workflow
+├── tests/                          # Test files and mock data
+│   ├── HR_Onboarding_Form.txt      # Sample clean file for testing
+│   ├── SecureVault_Update_v3.2.1.txt # Sample system file for testing
+│   ├── clean_test.txt              # Standard clean file
+│   ├── eicar_test.txt              # Standard anti-malware test file (EICAR string)
+│   ├── invoice_Q1_2026.txt         # Sample business document for testing
+│   ├── mock_s3_event.json          # JSON mock of an S3 PutObject event
+│   └── threat_test.txt             # Simulated malicious file
+├── .gitignore                      # Specifies files for Git to ignore (secrets, builds)
+├── LICENSE                         # Project license information
+├── README.md                       # Project documentation
+├── SECURITY.md                     # Security reporting and policies
+├── architecture.md                 # Detailed architectural documentation
+└── template.yaml                   # AWS SAM / CloudFormation infrastructure template
 ```
 
 ---
