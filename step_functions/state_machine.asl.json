@@ -1,0 +1,109 @@
+{
+  "Comment": "HoneyScan Malware Triage Pipeline",
+  "StartAt": "EvaluateThreat",
+  "States": {
+
+    "EvaluateThreat": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.detections",
+          "NumericGreaterThan": 0,
+          "Next": "QuarantineFile"
+        }
+      ],
+      "Default": "MoveToSafe"
+    },
+
+    "QuarantineFile": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:us-east-1:585098516938:function:honeyscan-quarantine",
+      "ResultPath": "$.quarantine_result",
+      "Next": "LogThreatToDB"
+    },
+
+    "LogThreatToDB": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Parameters": {
+        "TableName": "HoneyScanForensicLog",
+        "Item": {
+          "sha256":        {"S.$": "$.sha256"},
+          "timestamp":     {"S.$": "$$.Execution.StartTime"},
+          "filename":      {"S.$": "$.key"},
+          "bucket":        {"S.$": "$.bucket"},
+          "detections":    {"N.$": "States.Format('{}', $.detections)"},
+          "total_engines": {"N.$": "States.Format('{}', $.total_engines)"},
+          "vt_verdict":    {"S.$": "$.vt_verdict"},
+          "action_taken":  {"S": "QUARANTINED"}
+        }
+      },
+      "ResultPath": "$.db_result",
+      "Next": "SendAlertEmail"
+    },
+
+    "SendAlertEmail": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "arn:aws:sns:us-east-1:585098516938:HoneyScanAlerts",
+        "Subject": "SECURITY ALERT — Malware Detected by HoneyScan",
+        "Message.$": "States.Format('THREAT DETECTED\n\nFile: {}\nSHA-256: {}\nDetections: {}/{} engines\nVerdict: {}\nAction: File moved to Quarantine S3\nTime: {}', $.key, $.sha256, $.detections, $.total_engines, $.vt_verdict, $$.Execution.StartTime)"
+      },
+      "ResultPath": "$.sns_result",
+      "Next": "ThreatHandled"
+    },
+
+    "ThreatHandled": {
+      "Type": "Succeed"
+    },
+
+    "MoveToSafe": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:s3:copyObject",
+      "Parameters": {
+        "Bucket": "honeyscan-safe-585098516938",
+        "CopySource.$": "States.Format('{}/{}', $.bucket, $.key)",
+        "Key.$": "$.key"
+      },
+      "ResultPath": "$.copy_result",
+      "Next": "DeleteFromDropzone"
+    },
+
+    "DeleteFromDropzone": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:s3:deleteObject",
+      "Parameters": {
+        "Bucket.$": "$.bucket",
+        "Key.$": "$.key"
+      },
+      "ResultPath": "$.delete_result",
+      "Next": "LogCleanToDB"
+    },
+
+    "LogCleanToDB": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Parameters": {
+        "TableName": "HoneyScanForensicLog",
+        "Item": {
+          "sha256":        {"S.$": "$.sha256"},
+          "timestamp":     {"S.$": "$$.Execution.StartTime"},
+          "filename":      {"S.$": "$.key"},
+          "bucket":        {"S.$": "$.bucket"},
+          "detections":    {"N": "0"},
+          "total_engines": {"N.$": "States.Format('{}', $.total_engines)"},
+          "vt_verdict":    {"S.$": "$.vt_verdict"},
+          "action_taken":  {"S": "APPROVED"}
+        }
+      },
+      "ResultPath": "$.db_result",
+      "Next": "FileApproved"
+    },
+
+    "FileApproved": {
+      "Type": "Succeed"
+    }
+
+  }
+}

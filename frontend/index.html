@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HoneyScan — Malware Triage Dashboard</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#080b14;--bg2:#0d1117;--surface:#111827;--surface2:#1a2235;
+    --border:#1e2d45;--border2:#253449;--text:#e6edf3;--muted:#7d8590;--muted2:#4d5566;
+    --green:#3fb950;--green-glow:rgba(63,185,80,.15);
+    --red:#f85149;--red-glow:rgba(248,81,73,.15);
+    --amber:#d29922;--amber-glow:rgba(210,153,34,.15);
+    --blue:#58a6ff;--blue-glow:rgba(88,166,255,.12);
+    --purple:#bc8cff;--purple-glow:rgba(188,140,255,.12);
+    --radius:10px;--radius-lg:14px;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;min-height:100vh;line-height:1.5}
+  body::before{content:'';position:fixed;inset:0;z-index:0;
+    background-image:linear-gradient(rgba(88,166,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(88,166,255,.03) 1px,transparent 1px);
+    background-size:40px 40px;pointer-events:none}
+
+  nav{position:sticky;top:0;z-index:100;background:rgba(8,11,20,.9);backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--border);padding:0 2rem;height:62px;
+    display:flex;align-items:center;justify-content:space-between}
+  .logo{display:flex;align-items:center;gap:12px;font-size:1.05rem;font-weight:600}
+  .logo-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#7c3aed,#2563eb);
+    display:grid;place-items:center;font-size:17px;box-shadow:0 0 20px rgba(124,58,237,.4)}
+  .logo-sub{color:var(--muted);font-weight:400;font-size:.78rem}
+  .nav-right{display:flex;align-items:center;gap:16px}
+  .live-badge{display:flex;align-items:center;gap:6px;background:var(--green-glow);
+    border:1px solid rgba(63,185,80,.25);padding:.3rem .75rem;border-radius:20px;
+    font-size:.73rem;font-weight:500;color:var(--green)}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 6px var(--green);animation:blink 1.8s ease-in-out infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+  .nav-time{font-size:.73rem;color:var(--muted);font-family:'JetBrains Mono',monospace}
+
+  main{max-width:1280px;margin:0 auto;padding:2rem;position:relative;z-index:1}
+
+  .hero{margin-bottom:2rem;padding:1.5rem 2rem;
+    background:linear-gradient(135deg,rgba(124,58,237,.08),rgba(37,99,235,.06));
+    border:1px solid rgba(124,58,237,.2);border-radius:var(--radius-lg);
+    display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+  .hero h1{font-size:1.25rem;font-weight:700;margin-bottom:.3rem}
+  .hero p{font-size:.82rem;color:var(--muted)}
+  .pills{display:flex;gap:.5rem;flex-wrap:wrap}
+  .pill{font-size:.7rem;font-weight:500;padding:.25rem .7rem;border-radius:20px;white-space:nowrap}
+  .pill-purple{background:var(--purple-glow);border:1px solid rgba(188,140,255,.2);color:var(--purple)}
+  .pill-blue{background:var(--blue-glow);border:1px solid rgba(88,166,255,.2);color:var(--blue)}
+  .pill-green{background:var(--green-glow);border:1px solid rgba(63,185,80,.2);color:var(--green)}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:2rem}
+  .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);
+    padding:1.25rem 1.5rem;position:relative;overflow:hidden;transition:border-color .2s,transform .2s}
+  .stat-card:hover{border-color:var(--border2);transform:translateY(-2px)}
+  .stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+  .sc-blue::before{background:linear-gradient(90deg,var(--blue),transparent)}
+  .sc-green::before{background:linear-gradient(90deg,var(--green),transparent)}
+  .sc-red::before{background:linear-gradient(90deg,var(--red),transparent)}
+  .sc-amber::before{background:linear-gradient(90deg,var(--amber),transparent)}
+  .stat-icon{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;font-size:16px;margin-bottom:.75rem}
+  .si-blue{background:var(--blue-glow)}.si-green{background:var(--green-glow)}
+  .si-red{background:var(--red-glow)}.si-amber{background:var(--amber-glow)}
+  .stat-label{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.35rem}
+  .stat-value{font-size:2.1rem;font-weight:700;font-family:'JetBrains Mono',monospace;line-height:1}
+  .sv-blue{color:var(--blue)}.sv-green{color:var(--green)}.sv-red{color:var(--red)}.sv-amber{color:var(--amber)}
+  .stat-sub{font-size:.7rem;color:var(--muted);margin-top:.35rem}
+  .threat-bar-bg{height:4px;background:var(--border);border-radius:4px;margin-top:.5rem}
+  .threat-bar-fill{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--green),var(--amber),var(--red));transition:width .8s ease}
+
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.5rem}
+  .card-title{font-size:.85rem;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:1.25rem}
+  .ci{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;font-size:13px}
+
+  .upload-card{margin-bottom:2rem}
+  .drop-zone{border:1.5px dashed var(--border2);border-radius:var(--radius);padding:2.5rem 2rem;
+    text-align:center;cursor:pointer;transition:all .25s;position:relative;background:rgba(88,166,255,.018)}
+  .drop-zone:hover,.drop-zone.dragover{border-color:#7c3aed;background:rgba(124,58,237,.05);box-shadow:0 0 0 4px rgba(124,58,237,.08)}
+  .drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+  .upload-icon{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,rgba(124,58,237,.2),rgba(37,99,235,.2));
+    border:1px solid rgba(124,58,237,.25);display:grid;place-items:center;font-size:22px;margin:0 auto 1rem}
+  .drop-title{font-size:.95rem;font-weight:600;margin-bottom:.4rem}
+  .drop-sub{font-size:.8rem;color:var(--muted)}.drop-sub span{color:var(--purple);font-weight:500}
+  .drop-chips{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
+  .chip{font-size:.68rem;padding:.2rem .6rem;background:var(--surface2);border:1px solid var(--border2);border-radius:20px;color:var(--muted)}
+
+  .upload-progress{margin-top:1.25rem;display:none}
+  .upload-progress.show{display:block}
+  .prog-item{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);
+    padding:.875rem 1rem;margin-bottom:.6rem;display:grid;grid-template-columns:1fr auto;gap:.5rem;align-items:center}
+  .prog-name{font-size:.82rem;font-weight:500;margin-bottom:.4rem;display:flex;align-items:center;gap:6px}
+  .prog-bar-wrap{background:var(--border);border-radius:4px;height:3px;grid-column:1/-1}
+  .prog-bar{height:3px;border-radius:4px;background:var(--purple);transition:width .4s ease}
+  .prog-bar.green{background:var(--green);box-shadow:0 0 8px var(--green)}
+  .prog-bar.red{background:var(--red);box-shadow:0 0 8px var(--red)}
+  .prog-status{font-size:.7rem;padding:.18rem .55rem;border-radius:20px;font-weight:500;white-space:nowrap}
+  .ps-upload{background:var(--blue-glow);color:var(--blue);border:1px solid rgba(88,166,255,.2)}
+  .ps-scan{background:var(--amber-glow);color:var(--amber);border:1px solid rgba(210,153,34,.2)}
+  .ps-safe{background:var(--green-glow);color:var(--green);border:1px solid rgba(63,185,80,.2)}
+  .ps-threat{background:var(--red-glow);color:var(--red);border:1px solid rgba(248,81,73,.2)}
+  .ps-done{background:var(--purple-glow);color:var(--purple);border:1px solid rgba(188,140,255,.2)}
+
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:2rem}
+  .bucket-label{font-size:.73rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+    margin-bottom:.875rem;display:flex;align-items:center;gap:6px}
+  .bcount{margin-left:auto;font-size:.68rem;font-weight:500;padding:.12rem .45rem;border-radius:10px}
+  .bucket-item{display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;
+    border-radius:7px;margin-bottom:.3rem;border:1px solid var(--border);
+    background:rgba(255,255,255,.018);transition:background .15s}
+  .bucket-item:hover{background:rgba(255,255,255,.04)}
+  .bi-name{font-size:.78rem;display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:68%}
+  .bi-meta{font-size:.68rem;color:var(--muted);white-space:nowrap}
+  .bucket-empty{color:var(--muted2);font-size:.78rem;text-align:center;padding:1.5rem 0}
+
+  .log-card{margin-bottom:2rem}
+  .card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem}
+  .refresh-btn{display:flex;align-items:center;gap:5px;background:var(--surface2);border:1px solid var(--border2);
+    color:var(--muted);padding:.35rem .85rem;border-radius:7px;cursor:pointer;font-size:.75rem;
+    font-family:'Inter',sans-serif;transition:all .2s}
+  .refresh-btn:hover{color:var(--text);border-color:var(--blue);background:var(--blue-glow)}
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  thead tr{border-bottom:1px solid var(--border)}
+  th{text-align:left;padding:.6rem 1rem;font-size:.68rem;font-weight:600;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.07em;white-space:nowrap}
+  td{padding:.8rem 1rem;border-bottom:1px solid rgba(255,255,255,.028);font-size:.82rem}
+  tr:last-child td{border-bottom:none}
+  tbody tr{transition:background .15s}
+  tbody tr:hover td{background:rgba(255,255,255,.022)}
+  .fname{font-weight:500;display:flex;align-items:center;gap:6px}
+  .fext{font-size:.65rem;padding:.1rem .4rem;border-radius:4px;background:var(--surface2);color:var(--muted);font-family:'JetBrains Mono',monospace}
+  .hash-cell{font-family:'JetBrains Mono',monospace;font-size:.71rem;color:var(--muted);cursor:help}
+  .badge{display:inline-flex;align-items:center;gap:4px;padding:.2rem .6rem;border-radius:20px;font-size:.68rem;font-weight:600;white-space:nowrap}
+  .badge::before{content:'';width:5px;height:5px;border-radius:50%}
+  .bq{background:var(--red-glow);color:var(--red);border:1px solid rgba(248,81,73,.25)}.bq::before{background:var(--red)}
+  .ba{background:var(--green-glow);color:var(--green);border:1px solid rgba(63,185,80,.25)}.ba::before{background:var(--green)}
+  .bm{background:var(--red-glow);color:var(--red);border:1px solid rgba(248,81,73,.25)}.bm::before{background:var(--red)}
+  .bc{background:var(--green-glow);color:var(--green);border:1px solid rgba(63,185,80,.25)}.bc::before{background:var(--green)}
+  .bu{background:rgba(125,133,144,.1);color:var(--muted);border:1px solid rgba(125,133,144,.2)}.bu::before{background:var(--muted)}
+  .eng-hot{color:var(--red);font-weight:600;font-family:'JetBrains Mono',monospace;font-size:.76rem}
+  .eng-ok{color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:.76rem}
+  .ts{font-size:.73rem;color:var(--muted);white-space:nowrap}
+
+  .toast-wrap{position:fixed;bottom:1.5rem;right:1.5rem;z-index:9999;display:flex;flex-direction:column;gap:.5rem}
+  .toast{display:flex;align-items:flex-start;gap:10px;background:var(--surface2);border:1px solid var(--border2);
+    border-radius:var(--radius);padding:.875rem 1.1rem;min-width:300px;max-width:380px;
+    animation:toastIn .3s ease;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+  .toast.success{border-left:3px solid var(--green)}
+  .toast.error{border-left:3px solid var(--red)}
+  .toast.warning{border-left:3px solid var(--amber)}
+  .toast-icon{font-size:15px;flex-shrink:0;margin-top:1px}
+  .toast-title{font-size:.8rem;font-weight:600;margin-bottom:.2rem}
+  .toast-msg{font-size:.73rem;color:var(--muted)}
+  @keyframes toastIn{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+  .empty-row td{text-align:center;padding:3rem}
+  .empty-state{color:var(--muted2)}
+  .empty-icon{font-size:2rem;margin-bottom:.5rem}
+  .empty-text{font-size:.82rem}
+  @media(max-width:900px){.stats{grid-template-columns:1fr 1fr}.two-col{grid-template-columns:1fr}.hero{flex-direction:column}}
+  @media(max-width:600px){.stats{grid-template-columns:1fr 1fr}main{padding:1rem}nav{padding:0 1rem}}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">
+    <div class="logo-mark">🍯</div>
+    <div>HoneyScan <div class="logo-sub">Malware Triage Pipeline</div></div>
+  </div>
+  <div class="nav-right">
+    <div class="live-badge"><div class="live-dot"></div> Pipeline Live</div>
+    <div class="nav-time" id="navTime">--:--:--</div>
+  </div>
+</nav>
+
+<main>
+
+  <div class="hero">
+    <div>
+      <h1>🛡️ Automated Malware Triage Dashboard</h1>
+      <p>Files hashed, scanned across 74 AV engines, automatically quarantined or approved — in under 3 seconds.</p>
+    </div>
+    <div class="pills">
+      <span class="pill pill-purple">AWS Lambda</span>
+      <span class="pill pill-blue">Step Functions</span>
+      <span class="pill pill-green">VirusTotal API</span>
+      <span class="pill pill-purple">DynamoDB</span>
+      <span class="pill pill-blue">74 Engines</span>
+      <span class="pill pill-green">NIST 800-61</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card sc-blue">
+      <div class="stat-icon si-blue">📊</div>
+      <div class="stat-label">Total Scanned</div>
+      <div class="stat-value sv-blue" id="stat-total">—</div>
+      <div class="stat-sub">All time</div>
+    </div>
+    <div class="stat-card sc-green">
+      <div class="stat-icon si-green">✅</div>
+      <div class="stat-label">Approved</div>
+      <div class="stat-value sv-green" id="stat-approved">—</div>
+      <div class="stat-sub">Moved to safe bucket</div>
+    </div>
+    <div class="stat-card sc-red">
+      <div class="stat-icon si-red">🔒</div>
+      <div class="stat-label">Quarantined</div>
+      <div class="stat-value sv-red" id="stat-quarantined">—</div>
+      <div class="stat-sub">Threats isolated</div>
+    </div>
+    <div class="stat-card sc-amber">
+      <div class="stat-icon si-amber">⚠️</div>
+      <div class="stat-label">Threat Rate</div>
+      <div class="stat-value sv-amber" id="stat-rate">—</div>
+      <div class="threat-bar-bg"><div class="threat-bar-fill" id="threat-bar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="card upload-card">
+    <div class="card-title">
+      <div class="ci" style="background:rgba(124,58,237,.15)">⬆️</div>
+      Upload File for Scanning
+    </div>
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" multiple>
+      <div class="upload-icon">📂</div>
+      <div class="drop-title">Drop files here to scan</div>
+      <div class="drop-sub">or <span>click to browse</span> your computer</div>
+      <div class="drop-chips">
+        <span class="chip">SHA-256 hashing</span>
+        <span class="chip">74-engine consensus</span>
+        <span class="chip">Auto-quarantine</span>
+        <span class="chip">Forensic logging</span>
+        <span class="chip">SNS alerts</span>
+      </div>
+    </div>
+    <div class="upload-progress" id="uploadProgress"></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="bucket-label" style="color:var(--green)">
+        ✅ Safe Production
+        <span class="bcount" style="background:var(--green-glow);color:var(--green)" id="safe-count">0</span>
+      </div>
+      <div id="safe-files"><div class="bucket-empty">Loading...</div></div>
+    </div>
+    <div class="card">
+      <div class="bucket-label" style="color:var(--red)">
+        🔒 Quarantine Vault
+        <span class="bcount" style="background:var(--red-glow);color:var(--red)" id="quarantine-count">0</span>
+      </div>
+      <div id="quarantine-files"><div class="bucket-empty">Loading...</div></div>
+    </div>
+  </div>
+
+  <div class="card log-card">
+    <div class="card-header">
+      <div class="card-title" style="margin:0">
+        <div class="ci" style="background:rgba(88,166,255,.12)">🔍</div>
+        Forensic Log
+        <span style="font-size:.7rem;color:var(--muted);font-weight:400" id="log-count"></span>
+      </div>
+      <button class="refresh-btn" onclick="loadAll()">↻ Refresh</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Filename</th><th>SHA-256</th><th>Verdict</th>
+            <th>Action</th><th>Engines</th><th>Timestamp</th>
+          </tr>
+        </thead>
+        <tbody id="log-tbody">
+          <tr class="empty-row"><td colspan="6">
+            <div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">Loading...</div></div>
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+  const API_BASE = 'https://twr1lobp12.execute-api.us-east-1.amazonaws.com/prod';
+
+  setInterval(()=>{document.getElementById('navTime').textContent=new Date().toLocaleTimeString('en-IN',{hour12:false})},1000);
+
+  function toast(title,msg,type='success'){
+    const icons={success:'✅',error:'🚨',warning:'⚠️'};
+    const el=document.createElement('div');
+    el.className=`toast ${type}`;
+    el.innerHTML=`<div class="toast-icon">${icons[type]}</div><div><div class="toast-title">${title}</div><div class="toast-msg">${msg}</div></div>`;
+    document.getElementById('toasts').appendChild(el);
+    setTimeout(()=>{el.style.cssText='opacity:0;transform:translateX(110%);transition:.3s';setTimeout(()=>el.remove(),300)},4500);
+  }
+
+  async function loadStats(){
+    try{
+      const d=await(await fetch(`${API_BASE}/stats`)).json();
+      document.getElementById('stat-total').textContent=d.total??'—';
+      document.getElementById('stat-approved').textContent=d.approved??'—';
+      document.getElementById('stat-quarantined').textContent=d.quarantined??'—';
+      document.getElementById('stat-rate').textContent=d.total>0?`${d.threat_rate}%`:'0%';
+      document.getElementById('threat-bar').style.width=d.total>0?`${d.threat_rate}%`:'0%';
+    }catch(e){console.error(e)}
+  }
+
+  async function loadLogs(){
+    try{
+      const d=await(await fetch(`${API_BASE}/logs`)).json();
+      const tb=document.getElementById('log-tbody');
+      document.getElementById('log-count').textContent=d.logs?.length?`— ${d.logs.length} entries`:'';
+      if(!d.logs?.length){
+        tb.innerHTML=`<tr class="empty-row"><td colspan="6"><div class="empty-state"><div class="empty-icon">📋</div><div class="empty-text">No scans yet — upload a file above</div></div></td></tr>`;
+        return;
+      }
+      tb.innerHTML=d.logs.map(r=>{
+        const fn=r.filename.replace('uploads/','');
+        const ext=fn.includes('.')?fn.split('.').pop().toUpperCase():'FILE';
+        const ac=r.action_taken==='APPROVED'?'ba':'bq';
+        const vc=r.vt_verdict==='malicious'?'bm':r.vt_verdict==='clean'?'bc':'bu';
+        const eng=r.total_engines>0
+          ?`<span class="${parseInt(r.detections)>0?'eng-hot':'eng-ok'}">${r.detections}/${r.total_engines}</span>`
+          :`<span class="eng-ok">—</span>`;
+        const ts=new Date(r.timestamp).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});
+        return `<tr><td><div class="fname">📄 ${fn} <span class="fext">${ext}</span></div></td>
+          <td><span class="hash-cell" title="${r.sha256}">${r.sha256.substring(0,14)}...</span></td>
+          <td><span class="badge ${vc}">${r.vt_verdict}</span></td>
+          <td><span class="badge ${ac}">${r.action_taken}</span></td>
+          <td>${eng}</td><td class="ts">${ts}</td></tr>`;
+      }).join('');
+    }catch(e){console.error(e)}
+  }
+
+  async function loadBuckets(){
+    try{
+      const d=await(await fetch(`${API_BASE}/buckets`)).json();
+      function render(files,nid,cid){
+        const el=document.getElementById(nid);
+        const ct=document.getElementById(cid);
+        if(ct)ct.textContent=files?.length??0;
+        if(!files?.length){el.innerHTML='<div class="bucket-empty">No files currently</div>';return;}
+        el.innerHTML=files.map(f=>{
+          const n=f.key.replace('uploads/','');
+          const s=f.size>1048576?`${(f.size/1048576).toFixed(1)} MB`:f.size>1024?`${(f.size/1024).toFixed(1)} KB`:`${f.size} B`;
+          const t=new Date(f.last_modified).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false});
+          return `<div class="bucket-item"><div class="bi-name">📄 ${n}</div><div class="bi-meta">${s} · ${t}</div></div>`;
+        }).join('');
+      }
+      render(d.safe,'safe-files','safe-count');
+      render(d.quarantine,'quarantine-files','quarantine-count');
+    }catch(e){console.error(e)}
+  }
+
+  async function loadAll(){await Promise.all([loadStats(),loadLogs(),loadBuckets()])}
+
+  async function uploadFile(file){
+    const prog=document.getElementById('uploadProgress');
+    prog.classList.add('show');
+    const id=`p${Date.now()}`;
+    const item=document.createElement('div');
+    item.className='prog-item';item.id=id;
+    item.innerHTML=`<div class="prog-name">📄 ${file.name}</div>
+      <span class="prog-status ps-upload" id="${id}s">Uploading...</span>
+      <div class="prog-bar-wrap" style="grid-column:1/-1"><div class="prog-bar" id="${id}b" style="width:10%"></div></div>`;
+    prog.appendChild(item);
+    const ss=(t,c)=>{const e=document.getElementById(`${id}s`);if(e){e.textContent=t;e.className=`prog-status ${c}`}};
+    const sb=(w,c='')=>{const e=document.getElementById(`${id}b`);if(e){e.style.width=`${w}%`;if(c)e.className=`prog-bar ${c}`}};
+    try{
+      const ur=await fetch(`${API_BASE}/upload`,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({filename:file.name,filetype:file.type||'application/octet-stream'})});
+      if(!ur.ok)throw new Error(`API ${ur.status}`);
+      const{url,key}=await ur.json();
+      sb(35);ss('Uploading to S3...','ps-upload');
+      const sr=await fetch(url,{method:'PUT',headers:{'Content-Type':file.type||'application/octet-stream'},body:file});
+      if(!sr.ok)throw new Error(`S3 ${sr.status}`);
+      sb(65);ss('Scanning 74 engines...','ps-scan');
+      toast('Uploaded',`${file.name} — scanning now`,'success');
+      const clean=file.name.replace(/ /g,'_').replace(/\//g,'_');
+      let found=false;
+      for(let i=0;i<10;i++){
+        await new Promise(r=>setTimeout(r,3000));
+        const ld=await(await fetch(`${API_BASE}/logs`)).json();
+        const m=ld.logs?.find(l=>l.filename===clean||l.filename===key.replace('uploads/',''));
+        if(m){
+          found=true;
+          if(m.action_taken==='QUARANTINED'){sb(100,'red');ss('THREAT — Quarantined','ps-threat');toast('🚨 Threat Detected',`${file.name} flagged by ${m.detections} engines`,'error');}
+          else{sb(100,'green');ss('Clean — Approved','ps-safe');toast('Approved',`${file.name} is clean`,'success');}
+          await loadAll();break;
+        }
+      }
+      if(!found){sb(100);ss('Done','ps-done');await loadAll();}
+    }catch(e){ss('Error','ps-threat');toast('Upload Failed',e.message,'error');console.error(e)}
+  }
+
+  const dz=document.getElementById('dropZone'),fi=document.getElementById('fileInput');
+  dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('dragover')});
+  dz.addEventListener('dragleave',()=>dz.classList.remove('dragover'));
+  dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('dragover');[...e.dataTransfer.files].forEach(uploadFile)});
+  fi.addEventListener('change',e=>{[...e.target.files].forEach(uploadFile);fi.value=''});
+
+  loadAll();
+  setInterval(loadAll,15000);
+</script>
+</body>
+</html>

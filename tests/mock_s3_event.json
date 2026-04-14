@@ -1,0 +1,15 @@
+{
+    "Records": [
+        {
+            "s3": {
+                "bucket": {
+                    "name": "honeyscan-dropzone-585098516938"
+                },
+                "object": {
+                    "key": "test-file.txt",
+                    "size": 68
+                }
+            }
+        }
+    ]
+}

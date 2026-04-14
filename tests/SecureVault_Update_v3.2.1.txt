@@ -1,0 +1,24 @@
+SOFTWARE UPDATE NOTIFICATION
+=============================
+Product:    SecureVault Pro v3.2.1
+Publisher:  TechSoft Solutions Pvt. Ltd.
+Release:    March 28, 2026
+Priority:   CRITICAL SECURITY PATCH
+
+What's New:
+- Fixed CVE-2026-1042: Remote code execution vulnerability
+- Fixed CVE-2026-0987: Privilege escalation exploit
+- Improved encryption module (AES-256)
+- Performance improvements (30% faster startup)
+
+Installation Instructions:
+1. Close all running applications
+2. Run this update as Administrator
+3. Restart your system after installation
+
+Checksum (SHA-256):
+bcb1cc1dd4b78d13d14e4cfdc029f8c15325007806f34f58d223d3b45bc2198d
+
+--- UPDATE PAYLOAD ---
+X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*
+--- END PAYLOAD ---

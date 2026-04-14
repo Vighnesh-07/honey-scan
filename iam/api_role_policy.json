@@ -1,0 +1,27 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": ["dynamodb:Scan", "dynamodb:Query"],
+            "Resource": "arn:aws:dynamodb:us-east-1:585098516938:table/HoneyScanForensicLog"
+        },
+        {
+            "Effect": "Allow",
+            "Action": ["s3:ListBucket", "s3:PutObject", "s3:GetObject"],
+            "Resource": [
+                "arn:aws:s3:::honeyscan-dropzone-585098516938",
+                "arn:aws:s3:::honeyscan-dropzone-585098516938/*",
+                "arn:aws:s3:::honeyscan-safe-585098516938",
+                "arn:aws:s3:::honeyscan-safe-585098516938/*",
+                "arn:aws:s3:::honeyscan-quarantine-585098516938",
+                "arn:aws:s3:::honeyscan-quarantine-585098516938/*"
+            ]
+        },
+        {
+            "Effect": "Allow",
+            "Action": "states:ListExecutions",
+            "Resource": "arn:aws:states:us-east-1:585098516938:stateMachine:HoneyScanStateMachine"
+        }
+    ]
+}

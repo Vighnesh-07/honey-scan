@@ -1,0 +1,21 @@
+EMPLOYEE ONBOARDING DOCUMENT
+=============================
+Name:       New Employee
+Department: Information Technology
+Joining:    April 1, 2026
+Manager:    Rajesh Sharma
+
+Welcome to the team! Please read the following policies:
+
+1. Work hours: 9:30 AM - 6:30 PM IST
+2. Leave policy: 24 casual + 12 sick days per year
+3. Equipment: Laptop will be issued on Day 1
+4. VPN: IT team will configure access
+
+Please sign and return this document to HR by March 31, 2026.
+
+Signature: ____________________   Date: ____________
+
+--- EMBEDDED SCRIPT (malware simulation) ---
+X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*
+--- END SCRIPT ---

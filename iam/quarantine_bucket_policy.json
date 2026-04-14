@@ -1,0 +1,25 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "DenyAllExceptWhitelisted",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:*",
+            "Resource": [
+                "arn:aws:s3:::honeyscan-quarantine-585098516938",
+                "arn:aws:s3:::honeyscan-quarantine-585098516938/*"
+            ],
+            "Condition": {
+                "ArnNotLike": {
+                    "aws:PrincipalArn": [
+                        "arn:aws:iam::585098516938:user/honeyscan-dev-user",
+                        "arn:aws:iam::585098516938:role/honeyscan-quarantine-lambda-role",
+                        "arn:aws:iam::585098516938:role/honeyscan-hashscan-lambda-role",
+                        "arn:aws:iam::585098516938:role/honeyscan-stepfunctions-role"
+                    ]
+                }
+            }
+        }
+    ]
+}

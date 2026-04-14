@@ -1,0 +1,300 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  HoneyScan — Serverless Malware Triage Pipeline.
+  Automatically intercepts, scans, and quarantines uploaded files
+  using VirusTotal consensus scoring and AWS Step Functions orchestration.
+
+Parameters:
+  VirusTotalApiKey:
+    Type: String
+    NoEcho: true
+    Description: VirusTotal API key (free tier)
+
+  AlertEmail:
+    Type: String
+    Description: Email address for security alert notifications
+
+Globals:
+  Function:
+    Runtime: python3.13
+    MemorySize: 256
+    Timeout: 30
+    Environment:
+      Variables:
+        POWERTOOLS_SERVICE_NAME: honeyscan
+
+Resources:
+
+  # ─── S3 BUCKETS ──────────────────────────────────────────────
+
+  DropZoneBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub honeyscan-dropzone-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      NotificationConfiguration:
+        LambdaConfigurations:
+          - Event: s3:ObjectCreated:*
+            Function: !GetAtt HashScanFunction.Arn
+
+  SafeBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub honeyscan-safe-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+
+  QuarantineBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub honeyscan-quarantine-${AWS::AccountId}
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+
+  # ─── DYNAMODB ────────────────────────────────────────────────
+
+  ForensicLogTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: HoneyScanForensicLog
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: sha256
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sha256
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+
+  # ─── SNS ─────────────────────────────────────────────────────
+
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: HoneyScanAlerts
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  # ─── LAMBDA FUNCTIONS ────────────────────────────────────────
+
+  HashScanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: honeyscan-hash-scan
+      CodeUri: lambdas/hash_scan/
+      Handler: handler.lambda_handler
+      Description: Computes SHA-256 hash and queries VirusTotal
+      Environment:
+        Variables:
+          VT_API_KEY: !Ref VirusTotalApiKey
+          STATE_MACHINE_ARN: !Ref HoneyScanStateMachine
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Sub honeyscan-dropzone-${AWS::AccountId}
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: HoneyScanStateMachine
+        - CloudWatchLogsFullAccess
+
+  HashScanFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt HashScanFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: s3.amazonaws.com
+      SourceArn: !Sub arn:aws:s3:::honeyscan-dropzone-${AWS::AccountId}
+      SourceAccount: !Ref AWS::AccountId
+
+  QuarantineFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: honeyscan-quarantine
+      CodeUri: lambdas/quarantine/
+      Handler: handler.lambda_handler
+      Description: Moves confirmed threats to locked quarantine bucket
+      Environment:
+        Variables:
+          QUARANTINE_BUCKET: !Sub honeyscan-quarantine-${AWS::AccountId}
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Sub honeyscan-dropzone-${AWS::AccountId}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:PutObjectTagging
+              Resource: !Sub arn:aws:s3:::honeyscan-quarantine-${AWS::AccountId}/*
+            - Effect: Allow
+              Action:
+                - s3:DeleteObject
+              Resource: !Sub arn:aws:s3:::honeyscan-dropzone-${AWS::AccountId}/*
+
+  # ─── STEP FUNCTIONS ──────────────────────────────────────────
+
+  StepFunctionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: honeyscan-stepfunctions-role-sam
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: HoneyScanStepFunctionsPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt QuarantineFunction.Arn
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt ForensicLogTable.Arn
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref AlertsTopic
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:DeleteObject
+                  - s3:PutObject
+                  - s3:CopyObject
+                Resource:
+                  - !Sub arn:aws:s3:::honeyscan-dropzone-${AWS::AccountId}/*
+                  - !Sub arn:aws:s3:::honeyscan-safe-${AWS::AccountId}/*
+                  - !Sub arn:aws:s3:::honeyscan-quarantine-${AWS::AccountId}/*
+
+  HoneyScanStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: HoneyScanStateMachine
+      RoleArn: !GetAtt StepFunctionsRole.Arn
+      DefinitionString: !Sub |
+        {
+          "Comment": "HoneyScan Malware Triage Pipeline",
+          "StartAt": "EvaluateThreat",
+          "States": {
+            "EvaluateThreat": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.detections",
+                  "NumericGreaterThan": 0,
+                  "Next": "QuarantineFile"
+                }
+              ],
+              "Default": "MoveToSafe"
+            },
+            "QuarantineFile": {
+              "Type": "Task",
+              "Resource": "${QuarantineFunction.Arn}",
+              "ResultPath": "$.quarantine_result",
+              "Next": "LogThreatToDB"
+            },
+            "LogThreatToDB": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::dynamodb:putItem",
+              "Parameters": {
+                "TableName": "HoneyScanForensicLog",
+                "Item": {
+                  "sha256":        {"S.$": "$.sha256"},
+                  "timestamp":     {"S.$": "$$.Execution.StartTime"},
+                  "filename":      {"S.$": "$.key"},
+                  "bucket":        {"S.$": "$.bucket"},
+                  "detections":    {"N.$": "States.Format('{}', $.detections)"},
+                  "total_engines": {"N.$": "States.Format('{}', $.total_engines)"},
+                  "vt_verdict":    {"S.$": "$.vt_verdict"},
+                  "action_taken":  {"S": "QUARANTINED"}
+                }
+              },
+              "ResultPath": "$.db_result",
+              "Next": "SendAlertEmail"
+            },
+            "SendAlertEmail": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::sns:publish",
+              "Parameters": {
+                "TopicArn": "${AlertsTopic}",
+                "Subject": "SECURITY ALERT — Malware Detected by HoneyScan",
+                "Message.$": "States.Format('THREAT DETECTED\\n\\nFile: {}\\nSHA-256: {}\\nDetections: {}/{} engines\\nVerdict: {}\\nTime: {}', $.key, $.sha256, $.detections, $.total_engines, $.vt_verdict, $$.Execution.StartTime)"
+              },
+              "ResultPath": "$.sns_result",
+              "Next": "ThreatHandled"
+            },
+            "ThreatHandled": {"Type": "Succeed"},
+            "MoveToSafe": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::aws-sdk:s3:copyObject",
+              "Parameters": {
+                "Bucket": "honeyscan-safe-${AWS::AccountId}",
+                "CopySource.$": "States.Format('{}/{}', $.bucket, $.key)",
+                "Key.$": "$.key"
+              },
+              "ResultPath": "$.copy_result",
+              "Next": "DeleteFromDropzone"
+            },
+            "DeleteFromDropzone": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::aws-sdk:s3:deleteObject",
+              "Parameters": {
+                "Bucket.$": "$.bucket",
+                "Key.$": "$.key"
+              },
+              "ResultPath": "$.delete_result",
+              "Next": "LogCleanToDB"
+            },
+            "LogCleanToDB": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::dynamodb:putItem",
+              "Parameters": {
+                "TableName": "HoneyScanForensicLog",
+                "Item": {
+                  "sha256":        {"S.$": "$.sha256"},
+                  "timestamp":     {"S.$": "$$.Execution.StartTime"},
+                  "filename":      {"S.$": "$.key"},
+                  "bucket":        {"S.$": "$.bucket"},
+                  "detections":    {"N": "0"},
+                  "total_engines": {"N.$": "States.Format('{}', $.total_engines)"},
+                  "vt_verdict":    {"S.$": "$.vt_verdict"},
+                  "action_taken":  {"S": "APPROVED"}
+                }
+              },
+              "ResultPath": "$.db_result",
+              "Next": "FileApproved"
+            },
+            "FileApproved": {"Type": "Succeed"}
+          }
+        }
+
+Outputs:
+  DropZoneBucketName:
+    Description: Upload files here to trigger the pipeline
+    Value: !Ref DropZoneBucket
+
+  StateMachineArn:
+    Description: Step Functions state machine ARN
+    Value: !Ref HoneyScanStateMachine
+
+  ForensicLogTableName:
+    Description: DynamoDB forensic log table
+    Value: !Ref ForensicLogTable

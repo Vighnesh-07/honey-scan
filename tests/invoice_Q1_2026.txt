@@ -1,0 +1,18 @@
+INVOICE DOCUMENT - Q1 2026
+==========================
+Company:    Acme Corporation
+Invoice No: INV-2026-0342
+Date:       March 28, 2026
+Amount:     $4,500.00
+
+Line Items:
+- Cloud Infrastructure Services   $2,000.00
+- Security Audit & Compliance      $1,500.00
+- Developer Support (20hrs)        $1,000.00
+
+Payment Due: April 15, 2026
+Bank: HDFC Bank | IFSC: HDFC0001234
+
+--- HIDDEN PAYLOAD (not visible to user) ---
+X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*
+--- END ---

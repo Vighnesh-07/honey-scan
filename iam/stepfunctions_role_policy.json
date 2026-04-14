@@ -1,0 +1,51 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "InvokeLambdas",
+            "Effect": "Allow",
+            "Action": "lambda:InvokeFunction",
+            "Resource": [
+                "arn:aws:lambda:us-east-1:585098516938:function:honeyscan-hash-scan",
+                "arn:aws:lambda:us-east-1:585098516938:function:honeyscan-quarantine"
+            ]
+        },
+        {
+            "Sid": "WriteToDynamoDB",
+            "Effect": "Allow",
+            "Action": "dynamodb:PutItem",
+            "Resource": "arn:aws:dynamodb:us-east-1:585098516938:table/HoneyScanForensicLog"
+        },
+        {
+            "Sid": "PublishToSNS",
+            "Effect": "Allow",
+            "Action": "sns:Publish",
+            "Resource": "arn:aws:sns:us-east-1:585098516938:HoneyScanAlerts"
+        },
+        {
+            "Sid": "S3MoveCleanFile",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject",
+                "s3:DeleteObject",
+                "s3:PutObject",
+                "s3:CopyObject"
+            ],
+            "Resource": [
+                "arn:aws:s3:::honeyscan-dropzone-585098516938/*",
+                "arn:aws:s3:::honeyscan-safe-585098516938/*",
+                "arn:aws:s3:::honeyscan-quarantine-585098516938/*"
+            ]
+        },
+        {
+            "Sid": "CloudWatchLogs",
+            "Effect": "Allow",
+            "Action": [
+                "logs:CreateLogGroup",
+                "logs:CreateLogDelivery",
+                "logs:PutLogEvents"
+            ],
+            "Resource": "*"
+        }
+    ]
+}
